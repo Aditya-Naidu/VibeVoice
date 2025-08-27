@@ -6,6 +6,8 @@ from transformers.configuration_utils import PretrainedConfig
 from transformers.utils import logging
 
 from transformers.models.qwen2.configuration_qwen2 import Qwen2Config
+from transformers.models.llama.configuration_llama import LlamaConfig
+from transformers.models.mistral.configuration_mistral import MistralConfig
 
 logger = logging.get_logger(__name__)
 
@@ -216,12 +218,16 @@ class VibeVoiceConfig(PretrainedConfig):
             self.decoder_config = self.sub_configs["decoder_config"]()
         elif isinstance(decoder_config, dict):
             # If a dictionary is provided, instantiate the config class with it
-            # self.decoder_config = self.sub_configs["decoder_config"](**decoder_config)
-            if decoder_config.get("model_type", '') == "qwen2":
+            model_type = decoder_config.get("model_type", '')
+            if model_type == "qwen2":
                 self.decoder_config = Qwen2Config(**decoder_config)
+            elif model_type == "llama":
+                self.decoder_config = LlamaConfig(**decoder_config)
+            elif model_type == "mistral":
+                self.decoder_config = MistralConfig(**decoder_config)
             else:
-                raise ValueError(f"Unsupported decoder model type: {decoder_config.get('model_type', '')}")
-        elif isinstance(decoder_config, (Qwen2Config,)):
+                raise ValueError(f"Unsupported decoder model type: {model_type}")
+        elif isinstance(decoder_config, (Qwen2Config, LlamaConfig, MistralConfig)):
             # If an instance of the config class is provided
             self.decoder_config = decoder_config
 
