@@ -22,6 +22,7 @@ from .modular_vibevoice_diffusion_head import VibeVoiceDiffusionHead
 from vibevoice.schedule.dpm_solver import DPMSolverMultistepScheduler
 
 from .configuration_vibevoice import VibeVoiceConfig
+from .model_manager import LLMModelManager, model_manager
 
 
 logger = logging.get_logger(__name__)
@@ -165,6 +166,45 @@ class VibeVoiceModel(VibeVoicePreTrainedModel):
             
         if self.semantic_tokenizer is not None:
             self.semantic_tokenizer.eval()
+    
+    def switch_language_model(self, new_llm_config, device=None):
+        """Switch the language model to a different LLM architecture"""
+        if device is None:
+            device = next(self.language_model.parameters()).device
+        
+        # Create new language model
+        new_language_model = AutoModel.from_config(new_llm_config)
+        
+        # Move to same device
+        new_language_model = new_language_model.to(device)
+        
+        # Update connectors if hidden size changed
+        old_hidden_size = self.language_model.config.hidden_size
+        new_hidden_size = new_llm_config.hidden_size
+        
+        if old_hidden_size != new_hidden_size:
+            # Update acoustic connector
+            self.acoustic_connector = SpeechConnector(
+                self.acoustic_tokenizer.config.vae_dim, 
+                new_hidden_size
+            ).to(device)
+            
+            # Update semantic connector
+            self.semantic_connector = SpeechConnector(
+                self.semantic_tokenizer.config.vae_dim, 
+                new_hidden_size
+            ).to(device)
+            
+            # Update diffusion head
+            if hasattr(self, 'prediction_head'):
+                self.prediction_head.hidden_size = new_hidden_size
+                # Reinitialize prediction head layers
+                self.prediction_head.initialize_weights()
+        
+        # Replace language model
+        self.language_model = new_language_model
+        
+        print(f"Switched language model to {new_llm_config.model_type} with hidden size {new_hidden_size}")
     
     def forward(
         self,
