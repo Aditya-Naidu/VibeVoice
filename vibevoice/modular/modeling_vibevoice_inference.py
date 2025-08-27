@@ -20,6 +20,7 @@ from .modular_vibevoice_diffusion_head import VibeVoiceDiffusionHead
 from vibevoice.schedule.dpm_solver import DPMSolverMultistepScheduler
 
 from .configuration_vibevoice import VibeVoiceConfig
+from .model_manager import model_manager
 
 from .modular_vibevoice_text_tokenizer import VibeVoiceTextTokenizer, VibeVoiceTextTokenizerFast
 
@@ -145,6 +146,37 @@ class VibeVoiceForConditionalGenerationInference(VibeVoicePreTrainedModel, Gener
     
     def set_ddpm_inference_steps(self, num_steps=None):
         self.ddpm_inference_steps = num_steps or self.config.diffusion_head_config.ddpm_num_inference_steps
+    
+    def switch_llm_model(self, model_type: str, **llm_kwargs):
+        """Switch the underlying LLM model to a different architecture"""
+        try:
+            # Create new LLM configuration
+            new_llm_config = model_manager.create_llm_config(
+                model_type=model_type, 
+                **llm_kwargs
+            )
+            
+            # Update model
+            self.model.switch_language_model(new_llm_config)
+            
+            # Update configuration
+            self.config.decoder_config = new_llm_config.to_dict()
+            
+            # Update lm_head if hidden size changed
+            if self.lm_head.weight.shape[1] != new_llm_config.hidden_size:
+                old_vocab_size = self.lm_head.weight.shape[0]
+                self.lm_head = nn.Linear(new_llm_config.hidden_size, old_vocab_size, bias=False)
+                
+                # Move to same device as model
+                device = next(self.model.parameters()).device
+                self.lm_head = self.lm_head.to(device)
+            
+            print(f"Successfully switched to {model_type} LLM model")
+            return True
+            
+        except Exception as e:
+            print(f"Error switching LLM model: {e}")
+            return False
 
     def _process_speech_inputs(self, speech_tensors, speech_masks, speech_type="audio"):
         """Process speech inputs through tokenizers and connectors."""
